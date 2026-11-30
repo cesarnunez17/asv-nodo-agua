@@ -1,0 +1,4 @@
+pyserial
+pymavlink
+flask
+waitress

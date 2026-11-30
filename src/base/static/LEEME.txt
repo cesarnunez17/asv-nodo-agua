@@ -1,0 +1,52 @@
+Mapas del tablero
+=================
+
+Hay un mapa POR SITIO, en mapas/<id>/, y el tablero usa el del lugar donde
+esta el bote de verdad (el HOME que llega por telemetria). Antes habia un
+fondo.png unico: si se salia a otro lado, el tablero seguia mostrando la foto
+del lugar anterior, en silencio.
+
+    mapas/catalogo.json        los sitios, con las cajas que cubre cada uno
+    mapas/<id>/fondo.png       el area de trabajo, con detalle (z16-18)
+    mapas/<id>/contexto.png    la vista amplia para ubicarse (z12-15)
+
+Internet se necesita UNA VEZ por sitio, al bajarlo. Despues nunca mas.
+
+Antes de salir
+--------------
+
+    python3 mapas.py --precargar      Ypacarai y bahia de Asuncion (~4 MB)
+    python3 mapas.py --listar         que hay bajado y cuanto pesa
+
+Un sitio puntual, con lo que ya se sabe de antemano:
+
+    python3 mapas.py --sitio "Carapegua" --centro -25.79,-57.23 --km 8
+    python3 mapas.py --sitio "Patio" --area patio.json
+
+En campo
+--------
+
+Cuando llega el HOME, el tablero mira si tiene mapa de ese lugar:
+
+  - lo tiene          no hace nada
+  - no, y hay red     ofrece bajarlo, dice cuanto pesa y espera el OK
+  - no, y no hay red  lo dice y sigue; el mapa queda con el marco metrico
+
+La ventana natural para bajarlo es el arranque, con el hotspot prendido para
+entrar por SSH a la Pi. Despues se puede apagar: la telemetria va por radio.
+
+EL MAPA NO ES PARTE DEL ARRANQUE. Es ayuda visual. Si no esta, la mision
+corre igual y no se pierde ningun dato.
+
+Archivos viejos
+---------------
+
+fondo.png, contexto.png y fondo.json son los que dejaba mapa_fondo.py. Siguen
+sirviendo: el catalogo los adopta como sitio "legado" la primera vez que
+arranca. No hace falta borrarlos ni volver a bajar nada.
+
+mapa_fondo.py sigue estando y sirve para un caso que mapas.py no cubre: armar
+la caja desde el GPS ya registrado de una sesion (--gps nav.csv).
+
+ATRIBUCION: Esri y OSM la exigen y el tablero la muestra sobre la imagen.
+No se saca.

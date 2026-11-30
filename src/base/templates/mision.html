@@ -1,0 +1,1567 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mision de medicion</title>
+<style>
+  /* Sin recursos externos: en la orilla no hay internet. */
+  :root {
+    --bg: #F4F6F9;        --panel: #FFFFFF;     --hueco: #EEF2F6;
+    --lienzo: #E7ECF2;    --fg: #0F1620;        --muted: #5B6978;
+    --tenue: #8A98A7;     --line: #D8DFE7;      --line-soft: #E9EEF3;
+    --ok: #15794C;        --warn: #9A6400;      --bad: #B03226;
+    --b1: #2563EB;        --b2: #C2410C;        --b3: #7C3AED;  --b4: #0D9488;
+    --p-ph: #D1342B;      --p-do: #C28A00;      --p-ec: #1F9D55;  --p-temp: #4B5563;
+    --sombra: 0 1px 2px rgba(15,22,32,.05), 0 8px 24px rgba(15,22,32,.05);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+            "DejaVu Sans Mono", monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #080B11;      --panel: #111822;     --hueco: #18202B;
+      --lienzo: #0B1119;  --fg: #E8EFF7;        --muted: #8D9CAE;
+      --tenue: #5D6B7B;   --line: #212B37;      --line-soft: #1A222D;
+      --ok: #45D391;      --warn: #F0B342;      --bad: #FF7467;
+      /* Validados con el verificador de paletas sobre este fondo: banda de
+         luminosidad, croma, separacion para daltonismo y contraste. */
+      --b1: #3D82DE;      --b2: #DC6C2E;        --b3: #8A6AE0;  --b4: #12A894;
+      --p-ph: #F0584E;    --p-do: #E8B830;      --p-ec: #3DBE70;  --p-temp: #8995A5;
+      --sombra: 0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.28);
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .wrap {
+    max-width: 1480px; margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+             max(22px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  }
+
+  /* ---------------------------------------------------------- cabecera */
+  header {
+    display: flex; align-items: center; gap: 18px;
+    padding-block: 12px 13px; margin-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .marcas { display: flex; align-items: center; gap: 0; flex: none;
+            background: #fff; border-radius: 14px; padding: 7px 8px;
+            box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .marcas .logo { display: flex; align-items: center; justify-content: center;
+                  padding: 0 20px; height: 58px; }
+  .marcas .logo + .logo { border-left: 1px solid #E3E8EE; }
+  .marcas img { display: block; height: 100%; width: auto; max-width: 230px; object-fit: contain; }
+  @media (max-height: 780px) {
+    .marcas .logo { height: 46px; padding: 0 16px; }
+  }
+  @media (max-width: 700px) {
+    .marcas .logo { height: 38px; padding: 0 10px; }
+  }
+  .hueca {
+    display: grid; place-items: center; height: 34px; min-width: 62px; padding: 0 8px;
+    border: 1px dashed var(--line); border-radius: 6px;
+    font-size: 8.5px; font-family: var(--mono); letter-spacing: .08em;
+    text-transform: uppercase; color: var(--tenue); white-space: nowrap;
+  }
+  header .corte { width: 1px; height: 30px; background: var(--line); flex: none; }
+  .ident { min-width: 0; flex: 1; }
+  h1 {
+    margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.015em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .registro {
+    color: var(--tenue); font-size: 11.5px; font-family: var(--mono); margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; flex: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--hueco); border: 1px solid transparent; border-radius: 999px;
+    padding: 4px 11px; font-size: 11.5px; color: var(--muted); white-space: nowrap;
+  }
+  .chip b { color: var(--fg); font-weight: 600; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .chip .luz { width: 6px; height: 6px; border-radius: 50%; background: var(--tenue); flex: none; }
+  .chip.vivo .luz { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+  .chip.mal { background: color-mix(in srgb, var(--bad) 13%, var(--hueco)); color: var(--bad); }
+  .chip.mal .luz { background: var(--bad); }
+  .chip.mal b { color: var(--bad); }
+  @media (max-width: 860px) {
+    header { flex-wrap: wrap; gap: 10px 14px; }
+    .ident { flex-basis: 100%; order: -1; }
+    .chips { justify-content: flex-start; }
+    header .corte { display: none; }
+  }
+
+  [hidden] { display: none !important; }
+  #caja-muestras { margin-top: 12px; }
+
+  /* ------------------------------------------------------------ grilla */
+  .cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 336px; align-items: start; }
+  @media (max-width: 1040px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+  .caja {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 13px 14px 14px; min-width: 0; box-shadow: var(--sombra);
+  }
+  .caja + .caja { margin-top: 12px; }
+  .caja > h2 {
+    margin: 0 0 11px; font-size: 10.5px; font-family: var(--mono); font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--tenue);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .caja > h2 .der { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .caja.mapa { padding: 11px 11px 12px; }
+
+  /* --------------------------------------------------------- controles */
+  .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .barra + .barra { margin-top: 6px; }
+  .barra .gap { flex: 1 1 auto; }
+  button {
+    font: inherit; font-size: 12px; background: var(--hueco); color: var(--muted);
+    border: 1px solid transparent; border-radius: 7px; padding: 5px 11px;
+    cursor: pointer; white-space: nowrap; transition: color .12s, background .12s, border-color .12s;
+  }
+  button:hover { color: var(--fg); }
+  button.on {
+    background: color-mix(in srgb, var(--b1) 15%, var(--panel));
+    border-color: color-mix(in srgb, var(--b1) 42%, transparent);
+    color: var(--fg); font-weight: 550;
+  }
+  button:focus-visible { outline: 2px solid var(--b1); outline-offset: 2px; }
+  button.icono { padding: 5px 9px; font-family: var(--mono); line-height: 1; }
+
+  /* -------------------------------------------------------- parametros */
+  .kpis {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px; margin-bottom: 12px;
+  }
+  @media (max-width: 1240px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px)  { .kpis { grid-template-columns: minmax(0, 1fr); } }
+
+  button.kpi {
+    display: block; width: 100%; text-align: left; font: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 11px 13px 10px; box-shadow: var(--sombra); cursor: pointer;
+    transition: border-color .12s, box-shadow .12s;
+  }
+  button.kpi:hover { border-color: var(--tenue); }
+  button.kpi.on { border-color: color-mix(in srgb, var(--c, var(--b1)) 60%, var(--line)); }
+  button.kpi.on .et { color: var(--fg); }
+  .kpi .et {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11.5px; color: var(--muted); line-height: 1.2;
+  }
+  .kpi .et .sel {
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    background: var(--c, var(--b1)); opacity: 0; transition: opacity .12s;
+  }
+  button.kpi.on .et .sel { opacity: 1; }
+  /* Cifras proporcionales: a este tamanio, tabulares se ven sueltas. */
+  .kpi .val {
+    margin-top: 5px; font-size: 29px; font-weight: 640; line-height: 1.04;
+    letter-spacing: -0.025em; font-variant-numeric: proportional-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .kpi .val .u {
+    font-size: 12.5px; font-weight: 500; color: var(--muted);
+    margin-left: 5px; letter-spacing: 0;
+  }
+  .kpi .chispa { display: block; width: 100%; height: 32px; margin-top: 7px; }
+  .kpi .pie2 {
+    display: flex; justify-content: space-between; gap: 8px; margin-top: 5px;
+    font-size: 10.5px; color: var(--tenue);
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+  }
+  .kpi .pie2 .d { color: var(--muted); }
+
+  /* ------------------------------------------------------------ lienzo */
+  .lienzo { position: relative; border-radius: 9px; overflow: hidden; background: var(--lienzo); margin-top: 9px; }
+  .lienzo svg { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; }
+  .lienzo svg.arrastrando { cursor: grabbing; }
+
+  .flota {
+    position: absolute; display: flex; gap: 4px;
+    background: color-mix(in srgb, var(--panel) 82%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 9px; padding: 4px;
+  }
+  .flota, .instr, .regla, .atrib { z-index: 3; }
+  .flota.zoom { top: 9px; left: 9px; }
+  .flota button { background: transparent; padding: 4px 8px; font-size: 12px; }
+
+  .instr {
+    position: absolute; top: 9px; right: 9px; display: flex; align-items: center; gap: 10px;
+    background: color-mix(in srgb, var(--panel) 82%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px 7px 7px;
+  }
+  .instr svg { width: 46px; height: 46px; flex: none; }
+  .instr dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-items: baseline; }
+  .instr dt { font-size: 8.5px; font-family: var(--mono); letter-spacing: .09em;
+              text-transform: uppercase; color: var(--tenue); white-space: nowrap; }
+  .instr dd { margin: 0; font-size: 12.5px; font-family: var(--mono);
+              font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+
+  .regla {
+    position: absolute; left: 11px; bottom: 10px;
+    display: flex; flex-direction: column; gap: 3px; pointer-events: none;
+  }
+  .regla .vara { height: 6px; border-left: 2px solid currentColor; border-right: 2px solid currentColor;
+                 border-bottom: 2px solid currentColor; opacity: .75; }
+  .regla span { font-size: 10px; font-family: var(--mono); color: var(--muted); letter-spacing: .02em; }
+  .atrib {
+    position: absolute; right: 10px; bottom: 8px; max-width: 48%;
+    font-size: 9px; color: var(--muted); opacity: .75; text-align: right;
+    pointer-events: none; line-height: 1.3;
+  }
+
+  /* ----------------------------------------------------------- leyenda */
+  .leyenda { display: flex; align-items: center; gap: 11px; margin-top: 10px; }
+  .leyenda .que { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .rampa { flex: 1; height: 8px; border-radius: 4px; min-width: 40px; }
+  .leyenda .num { font-size: 11.5px; color: var(--muted); }
+  .leyenda .num.aviso { font-family: inherit; color: var(--tenue); font-style: italic; }
+
+  .rail { position: sticky; top: 12px; }
+
+  /* ---------------------------------------------- una sola pantalla
+     En una notebook todo entra en la ventana: cabecera, cuatro parametros,
+     mapa y columna derecha. El registro queda debajo, para bajar a buscarlo. */
+  @media (min-width: 1041px) and (min-height: 600px) {
+    .pantalla { height: calc(100vh - 24px); height: calc(100dvh - 24px); min-height: 560px;
+                display: flex; flex-direction: column; }
+    header { padding-block: 4px 10px; margin-bottom: 10px; flex: none; }
+    .cols { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+    .cols > div:first-child { display: flex; flex-direction: column; min-height: 0; }
+    .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none; }
+    .caja.mapa { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .caja.mapa .lienzo { flex: 1; min-height: 0; }
+    .lienzo > svg#svg { position: absolute; inset: 0; height: 100%; }
+    .wrap { max-width: none; }
+    .rail { position: static; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+    .rail .caja { margin-top: 0; }
+    #caja-botes { flex: 1 1 auto; overflow: auto; }
+    #caja-ubicacion { flex: none; }
+  }
+  @media (min-width: 1041px) and (min-height: 600px) and (max-height: 780px) {
+    button.kpi { padding: 8px 12px 7px; }
+    .kpi .val { font-size: 25px; margin-top: 3px; }
+    .kpi .chispa { margin-top: 4px; }
+    .caja { padding: 11px 12px 12px; }
+    .bote dl { gap: 3px 12px; margin-top: 7px; }
+    .bote { padding: 8px 0 9px; }
+  }
+  /* En angosto manda el orden de uso: mapa, estado del bote, y recien al
+     final la tabla, que es para repasar y no para mirar caminando. */
+  @media (max-width: 1040px) {
+    .rail { position: static; }
+    .cols { display: flex; flex-direction: column; gap: 12px; }
+    .cols > div:first-child { display: contents; }
+    .kpis { order: 0; margin-bottom: 0; }
+    .caja.mapa { order: 1; }
+    .rail { order: 2; }
+  }
+
+  /* ------------------------------------------------------------- botes */
+  .bote { padding: 11px 0 12px; border-bottom: 1px solid var(--line-soft); }
+  .bote:first-child { padding-top: 2px; }
+  .bote:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .bote-cab { display: flex; align-items: center; gap: 8px; }
+  .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none;
+           box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+  .bote-cab b { font-size: 13.5px; font-weight: 650; }
+  .fase {
+    margin-left: auto; font-size: 10.5px; font-family: var(--mono); letter-spacing: .04em;
+    text-transform: uppercase; color: var(--muted);
+    background: var(--hueco); border-radius: 5px; padding: 2px 7px;
+  }
+  .fase.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .fase.alerta { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); font-weight: 600; }
+
+  .avance { height: 4px; border-radius: 3px; background: var(--hueco); margin: 10px 0 2px; overflow: hidden; }
+  .avance i { display: block; height: 100%; background: var(--c); border-radius: 3px; transition: width .4s ease; }
+
+  .bote dl {
+    margin: 9px 0 0; display: grid; grid-template-columns: auto 1fr;
+    gap: 4px 12px; font-size: 12.5px; align-items: baseline;
+  }
+  .bote dt { color: var(--muted); }
+  .bote dd { margin: 0; text-align: right; font-family: var(--mono);
+             font-variant-numeric: tabular-nums; }
+  .bote dd.grande { font-size: 13.5px; font-weight: 600; }
+
+  .nota {
+    margin-top: 10px; padding: 8px 10px; border-radius: 7px; font-size: 11.5px; line-height: 1.45;
+    background: color-mix(in srgb, var(--bad) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--bad) 30%, transparent); color: var(--bad);
+  }
+  .nota b { display: block; font-size: 10.5px; font-family: var(--mono); letter-spacing: .07em;
+            text-transform: uppercase; margin-bottom: 2px; }
+  .sep {
+    margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; gap: 10px;
+    font-size: 11.5px; color: var(--muted); font-family: var(--mono);
+  }
+  .sep.alerta { color: var(--bad); }
+
+  /* ------------------------------------------------------- vehiculo */
+  .sub { margin: 11px 0 6px; display: flex; justify-content: space-between; gap: 8px;
+         font: 600 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--tenue); }
+  .sub .viejo { color: var(--warn); letter-spacing: 0; text-transform: none; font-weight: 500; }
+  .mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mini > div { background: var(--hueco); border-radius: 9px; padding: 7px 10px 8px; min-width: 0; }
+  .mini .k { font: 500 9.5px var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--tenue); }
+  .mini .v { margin-top: 2px; font-size: 18px; font-weight: 640; letter-spacing: -.02em;
+             line-height: 1.15; font-variant-numeric: proportional-nums; white-space: nowrap; }
+  .mini .v small { font-size: 11.5px; font-weight: 500; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+  .mini .v.mal { color: var(--bad); }
+  .mini .s { margin-top: 3px; font: 11px var(--mono); color: var(--muted);
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .medidor { height: 5px; border-radius: 3px; margin-top: 7px; overflow: hidden;
+             background: color-mix(in srgb, var(--m) 22%, var(--panel)); }
+  .medidor i { display: block; height: 100%; background: var(--m); border-radius: 3px; }
+  .sintele { font-size: 11.5px; color: var(--tenue); margin: 2px 0 0; line-height: 1.45; }
+
+  /* ------------------------------------------------------------- tabla */
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+  th, td { text-align: right; padding: 5px 0 5px 8px; border-bottom: 1px solid var(--line-soft);
+           white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--tenue); font-weight: 500; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+  th .unidad { text-transform: none; letter-spacing: 0; opacity: .7; }
+  td.flojo { color: var(--warn); }
+  td.destacado { color: var(--fg); font-weight: 600; }
+  td.tenue { color: var(--tenue); }
+  .scroll { overflow-x: auto; }
+  .vacio { color: var(--tenue); font-size: 12.5px; margin: 2px 0; }
+
+  /* El registro deja de ser el protagonista: se despliega si hace falta y
+     si no, se baja el CSV y se mira despues. */
+  details > summary {
+    display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
+    font-size: 10.5px; font-family: var(--mono); font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--tenue);
+  }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before {
+    content: "\25B8"; font-size: 11px; letter-spacing: 0;
+    transition: transform .15s; display: inline-block;
+  }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details > summary:hover { color: var(--muted); }
+  details > summary .der { margin-left: auto; letter-spacing: 0; text-transform: none; }
+  details > .scroll { margin-top: 11px; }
+
+  a.boton {
+    font-size: 12px; background: var(--hueco); color: var(--muted);
+    border: 1px solid transparent; border-radius: 7px; padding: 5px 11px;
+    text-decoration: none; white-space: nowrap; transition: color .12s;
+  }
+  a.boton:hover { color: var(--fg); }
+  .archivo { font-size: 10.5px; color: var(--tenue); align-self: center; }
+
+  /* --------------------------------------------------------- ubicacion */
+  .ubi { position: relative; border-radius: 8px; overflow: hidden; background: var(--lienzo); }
+  .ubi svg { display: block; width: 100%; height: auto; }
+  .ubi .flota { top: 7px; right: 7px; padding: 3px; }
+  .ubi .flota button { padding: 3px 7px; font-size: 11px; }
+  .pie { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px;
+         font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+  .sinmapa {
+    display: grid; gap: 5px; padding: 20px 14px; text-align: center;
+    border: 1px dashed var(--line); border-radius: 8px; font-size: 12.5px;
+  }
+  .sinmapa strong { font-weight: 600; }
+  .sinmapa span { color: var(--tenue); font-size: 11.5px; line-height: 1.45; }
+  input.nombre {
+    width: 100%; margin-top: 10px; padding: 7px 9px; font: inherit; font-size: 12.5px;
+    color: inherit; border-radius: 7px; border: 1px solid var(--line); background: transparent;
+  }
+  .caja p { margin: 0 0 6px; font-size: 12.5px; }
+  .caja p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="pantalla">
+  <header>
+    <div class="marcas" id="marcas"></div>
+    <span class="corte"></span>
+    <div class="ident">
+      <h1 id="titulo">Mision de medicion</h1>
+      <div class="registro" id="sesion">conectando...</div>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <div class="cols">
+    <div>
+      <div class="kpis" id="kpis"></div>
+
+      <div class="caja mapa">
+        <div class="barra" id="capas"></div>
+
+        <div class="lienzo" id="lienzo">
+          <div class="flota zoom">
+            <button type="button" class="icono" data-zoom="-" title="Alejar">&minus;</button>
+            <button type="button" class="icono" data-zoom="+" title="Acercar">+</button>
+            <button type="button" data-zoom="0" title="Encuadrar todo">Ajustar</button>
+          </div>
+          <div class="instr" id="instr" hidden></div>
+          <div class="regla" id="regla" hidden></div>
+          <div class="atrib" id="atrib" hidden></div>
+          <svg id="svg"></svg>
+        </div>
+
+        <div class="leyenda">
+          <span class="que" id="ley-que">&nbsp;</span>
+          <span class="num" id="esc-min">--</span>
+          <span class="rampa" id="rampa"></span>
+          <span class="num" id="esc-max">--</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="rail">
+      <div class="caja" id="caja-mapa" hidden>
+        <h2>Mapa del lugar</h2>
+        <div id="mapa-aviso"></div>
+      </div>
+
+      <div class="caja" id="caja-botes">
+        <h2>Botes</h2>
+        <div id="botes"><p class="vacio">sin contacto todavia</p></div>
+      </div>
+
+      <div class="caja" id="caja-ubicacion" hidden>
+        <h2>Ubicacion</h2>
+        <div id="ubicacion"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+  <div class="caja" id="caja-muestras">
+        <details id="det-registro">
+          <summary>
+            <span class="rot">Registro de la sesion</span>
+            <span class="der" id="cuenta-muestras"></span>
+          </summary>
+          <div class="scroll" id="tabla"><p class="vacio">todavia sin muestras</p></div>
+        </details>
+        <div class="barra" style="margin-top:11px">
+          <a class="boton" id="bajar-csv" href="/api/registro" download>Descargar CSV</a>
+          <span class="gap"></span>
+          <span class="archivo num" id="archivo"></span>
+        </div>
+      </div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================================================================
+     Logos institucionales.
+
+     Los archivos van en  src/base/static/logos/  con estos nombres. El
+     que no esta deja una ranura punteada en su lugar: no rompe nada y
+     se ve donde falta. Apenas se copia el archivo, aparece solo.
+     Formato: PNG con fondo transparente, ~200 px de alto.
+     ================================================================ */
+  var LOGOS = [
+    { archivo: "fiuna",       nombre: "FIUNA" },
+    { archivo: "conacyt",     nombre: "CONACYT" },
+    { archivo: "prociencia",  nombre: "PROCIENCIA" },
+    { archivo: "laboratorio", nombre: "LCCySD" }
+  ];
+  /* Se prueba cada extension en orden: alcanza con copiar el archivo, sea
+     PNG, JPG, SVG o WEBP. */
+  var EXT_LOGO = ["png", "jpg", "jpeg", "svg", "webp"];
+
+  var COLOR_BOTE = ["var(--b1)", "var(--b2)", "var(--b3)", "var(--b4)"];
+
+  /* Rampa secuencial tipo viridis: legible en claro y en oscuro, y ordenada
+     de forma que el ojo lee bien el gradiente. */
+  var RAMPA = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+
+  /* Cada parametro tiene su color: pH rojo, oxigeno amarillo, conductividad
+     verde, temperatura gris. Tinta las tarjetas; el mapa conserva la rampa
+     neutra para que el degradado se lea igual en todos. */
+  var COLOR_PARAM = { ph: "var(--p-ph)", do: "var(--p-do)", ec: "var(--p-ec)", temp: "var(--p-temp)" };
+  function colorParam(id) { return COLOR_PARAM[id] || "var(--b1)"; }
+  var RAMPA_ACT = RAMPA;
+  function fijarRampa() {
+    document.getElementById("rampa").style.background = cssRampa();
+  }
+
+  /* El encuadre nunca muestra menos de esto. Un area de 0,1 m (un punto
+     suelto) llevaba la escala a ~23 px por metro y todo el cromo se dibujaba
+     gigante. Con un piso de metros visibles eso no puede volver a pasar. */
+  var SPAN_MIN = 24;        // metros visibles como minimo
+  var K_MAX = 28;           // px por metro, tope duro
+  var MARGEN = 54;          // px libres alrededor del contenido
+
+  var CAPAS = [["mu", "Campo estimado"], ["sigma", "Incertidumbre"], ["", "Solo muestras"]];
+
+  /* ---------------------------------------------------------- utilidades */
+
+  function color(t) {
+    t = Math.max(0, Math.min(1, t));
+    var p = t * (RAMPA_ACT.length - 1), i = Math.floor(p), f = p - i;
+    if (i >= RAMPA_ACT.length - 1) return "rgb(" + RAMPA_ACT[RAMPA_ACT.length - 1].join(",") + ")";
+    var a = RAMPA_ACT[i], b = RAMPA_ACT[i + 1];
+    return "rgb(" + a.map(function (v, k) { return Math.round(v + (b[k] - v) * f); }).join(",") + ")";
+  }
+  function cssRampa() {
+    return "linear-gradient(90deg," + RAMPA_ACT.map(function (c, i) {
+      return "rgb(" + c.join(",") + ") " + (100 * i / (RAMPA_ACT.length - 1)) + "%";
+    }).join(",") + ")";
+  }
+  function fmt(v, d) {
+    return (v === null || v === undefined) ? "--" : Number(v).toFixed(d);
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
+  }
+  function rumbo(dx, dy) {              // dx = norte, dy = este
+    var a = Math.atan2(dy, dx) * 180 / Math.PI;
+    return (a + 360) % 360;
+  }
+  function distancia(a, b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+  /* La leyenda de color. Con una sola lectura (o todas iguales) un degradado
+     entre dos numeros identicos -- "2.688 ... 2.688" -- no dice nada y queda
+     feo: ahi va un tono solo y se avisa que todavia no hay rango. */
+  function leyenda(lo, hi, dec) {
+    var min = document.getElementById("esc-min");
+    var max = document.getElementById("esc-max");
+    var ram = document.getElementById("rampa");
+    if (lo === null || lo === undefined) {
+      min.textContent = "--"; max.textContent = "--";
+      ram.style.background = cssRampa(); ram.style.opacity = ".3";
+      max.classList.remove("aviso");
+      return;
+    }
+    ram.style.opacity = "1";
+    min.textContent = fmt(lo, dec);
+    if (Math.abs(hi - lo) < 1e-9) {
+      max.textContent = "sin rango todavia";
+      max.classList.add("aviso");
+      ram.style.background = color(0.55);
+    } else {
+      max.textContent = fmt(hi, dec);
+      max.classList.remove("aviso");
+      ram.style.background = cssRampa();
+    }
+  }
+
+  /* Numero redondo para la regla: 1-2-5 por decada. */
+  function pasoLindo(m) {
+    var e = Math.pow(10, Math.floor(Math.log(m) / Math.LN10));
+    var n = m / e;
+    return (n >= 5 ? 5 : n >= 2 ? 2 : 1) * e;
+  }
+
+  /* -------------------------------------------------------------- estado */
+
+  var sel = { param: "ph", capa: "mu", fondo: false };
+  var vista = { k: null, cx: 0, cy: 0, auto: true };
+  var ubi = { factor: null };            // null = encuadre automatico
+  var ultimo = null;
+  var visto = {};                        // id de bote -> ultima pos y cuando cambio
+
+  /* Imagen satelital del lugar DONDE ESTA EL BOTE. No es un archivo fijo: la
+     base guarda un mapa por sitio y elige el que cubre el HOME real. */
+  var fondo = null;
+  var mapa = null;
+
+  function hayImagen(f) { return !!(f && (f.url || (f.capas && f.capas.length))); }
+  function hayFoto() { return !!(sel.fondo && hayImagen(fondo)); }
+
+  /* ---------------------------------------------------------- cabecera */
+
+  function pintarMarcas() {
+    document.getElementById("marcas").innerHTML =
+      LOGOS.map(function (l) {
+        return '<span class="logo"><img src="/static/logos/' + l.archivo + '.' + EXT_LOGO[0] + '" alt="' + esc(l.nombre) +
+               '" data-base="' + esc(l.archivo) + '" data-n="0" data-marca="' + esc(l.nombre) + '"></span>';
+      }).join("");
+    /* El que no existe se reemplaza por su ranura. */
+    Array.prototype.forEach.call(document.querySelectorAll("#marcas img"), function (img) {
+      img.addEventListener("error", function () {
+        var n = parseInt(img.dataset.n, 10) + 1;
+        if (n < EXT_LOGO.length) {
+          img.dataset.n = n;
+          img.src = "/static/logos/" + img.dataset.base + "." + EXT_LOGO[n];
+          return;
+        }
+        var h = document.createElement("span");
+        h.className = "hueca";
+        h.textContent = img.dataset.marca;
+        h.title = "Falta /static/logos/" + img.dataset.base + ".png";
+        if (img.parentNode) img.parentNode.replaceChild(h, img);
+      });
+    });
+  }
+
+  function chips(d) {
+    var sinAsentar = d.muestras.filter(function (s) { return String(s.estable) === "0"; }).length;
+    var ret = d.seguridad.retenidos || [];
+    var desc = d.botes.reduce(function (a, b) { return a + (b.descartadas || 0); }, 0);
+
+    var c = [];
+    c.push('<span class="chip"><b>' + d.muestras.length + '</b> muestras' +
+           (sinAsentar ? ' <span style="color:var(--warn)">(' + sinAsentar + ' sin asentar)</span>' : '') +
+           '</span>');
+    c.push('<span class="chip"><b>' + d.puntos_hechos + '/' + d.puntos_total + '</b> puntos</span>');
+    c.push('<span class="chip"><b>' + d.sectores.length + '</b> ' +
+           (d.sectores.length > 1 ? 'sectores' : 'sector') + '</span>');
+    if (desc) c.push('<span class="chip mal"><span class="luz"></span><b>' + desc + '</b> descartadas</span>');
+    if (ret.length) c.push('<span class="chip mal"><span class="luz"></span>retenido: ' + esc(ret.join(", ")) + '</span>');
+
+    /* Latido del enlace: cuanto hace que cambio la posicion de algun bote.
+       Es lo que dice de verdad si la radio sigue viva. */
+    var fresco = null;
+    d.botes.forEach(function (b) {
+      var v = visto[b.id];
+      if (v) fresco = (fresco === null) ? v.t : Math.max(fresco, v.t);
+    });
+    if (fresco !== null) {
+      var seg = (Date.now() - fresco) / 1000;
+      c.push('<span class="chip ' + (seg > 6 ? 'mal' : 'vivo') + '"><span class="luz"></span>enlace <b>' +
+             (seg < 1 ? '<1' : seg.toFixed(0)) + ' s</b></span>');
+    }
+    document.getElementById("chips").innerHTML = c.join("");
+  }
+
+  /* ------------------------------------------------------------ encuadre */
+
+  /* Caja de TODO lo que hay que ver: el area, las rutas, las trazas, los
+     botes, los destinos y las muestras. Encuadrar solo el area dejaba al bote
+     fuera de pantalla cuando el area era un punto y el bote estaba a 20 m. */
+  function contenido(d) {
+    var xs = [], ys = [];
+    function add(x, y) {
+      if (typeof x === "number" && typeof y === "number" && isFinite(x) && isFinite(y)) {
+        xs.push(x); ys.push(y);
+      }
+    }
+    (d.area.vertices || []).forEach(function (p) { add(p[0], p[1]); });
+    (d.rutas || []).forEach(function (r) { r.forEach(function (p) { add(p[0], p[1]); }); });
+    (d.botes || []).forEach(function (b) {
+      if (b.pos) add(b.pos[0], b.pos[1]);
+      if (b.destino) add(b.destino[0], b.destino[1]);
+      (b.traza || []).forEach(function (p) { add(p[0], p[1]); });
+    });
+    (d.muestras || []).forEach(function (s) { add(s.x, s.y); });
+    if (!xs.length) return null;
+    return { x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs),
+             y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys) };
+  }
+
+  function encuadrar(d, W, H) {
+    var c = contenido(d) || { x0: -10, x1: 10, y0: -10, y1: 10 };
+    var cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
+    var sx = Math.max(c.x1 - c.x0, SPAN_MIN);
+    var sy = Math.max(c.y1 - c.y0, SPAN_MIN);
+    var k = Math.min((H - 2 * MARGEN) / sx, (W - 2 * MARGEN) / sy);
+    return { k: Math.max(0.02, Math.min(k, K_MAX)), cx: cx, cy: cy };
+  }
+
+  /* ---------------------------------------------------------------- mapa */
+
+  function pantallaUnica() {
+    return window.matchMedia("(min-width: 1041px) and (min-height: 600px)").matches;
+  }
+
+  function dibujar(d) {
+    fijarRampa();
+    var cont = document.getElementById("lienzo");
+    /* El alto se topea: en una pantalla ancha un lienzo proporcional se comia
+       media pagina y dejaba la columna derecha colgando en el vacio. */
+    var W = Math.max(320, Math.round(cont.getBoundingClientRect().width));
+    var H = pantallaUnica()
+      ? Math.max(200, Math.round(cont.getBoundingClientRect().height))
+      : Math.max(300, Math.min(500, Math.round(W * 0.56)));
+
+    if (vista.auto || vista.k === null) {
+      var f = encuadrar(d, W, H);
+      vista.k = f.k; vista.cx = f.cx; vista.cy = f.cy;
+    }
+    var k = vista.k;
+
+    /* x es el norte y va hacia arriba; y es el este y va hacia la derecha.
+       Todo el cromo se dibuja en PIXELES, no en metros: por eso ahora los
+       textos, el bote y la rosa miden siempre lo mismo. */
+    function PX(y) { return W / 2 + (y - vista.cy) * k; }
+    function PY(x) { return H / 2 - (x - vista.cx) * k; }
+
+    var partes = [];
+    var campo = d.campo[sel.param];
+
+    /* Imagen satelital, debajo de todo. */
+    if (hayFoto() && d.area.origen) {
+      var lat0 = d.area.origen[0], lon0 = d.area.origen[1];
+      var MG = 111320.0, cos0 = Math.cos(lat0 * Math.PI / 180);
+      /* Varias imagenes apiladas, de la mas amplia a la mas fina: al alejar
+         el zoom, el detalle fino queda rodeado por la vista amplia y no por
+         un vacio negro. */
+      var lista = (fondo.capas && fondo.capas.length) ? fondo.capas : [fondo];
+      lista.forEach(function (c) {
+        var fx0 = PX((c.oeste - lon0) * MG * cos0);
+        var fx1 = PX((c.este - lon0) * MG * cos0);
+        var fy0 = PY((c.norte - lat0) * MG);
+        var fy1 = PY((c.sur - lat0) * MG);
+        partes.push('<image href="' + c.url + '" x="' + fx0.toFixed(1) +
+          '" y="' + fy0.toFixed(1) + '" width="' + Math.max(0, fx1 - fx0).toFixed(1) +
+          '" height="' + Math.max(0, fy1 - fy0).toFixed(1) +
+          '" preserveAspectRatio="none" opacity="0.95"/>');
+      });
+    }
+
+    var mLo = null, mHi = null, mSpan = 1, mPlano = false;
+
+    var idxBote = {};
+    d.botes.forEach(function (b, i) { idxBote[b.id] = i % COLOR_BOTE.length; });
+    function colorDe(id) {
+      return (id && idxBote[id] !== undefined) ? COLOR_BOTE[idxBote[id]] : "currentColor";
+    }
+
+    /* Campo interpolado, celda por celda. La celda ahora se dibuja en px. */
+    if (sel.capa && campo && d.grilla.length) {
+      var v = campo[sel.capa];
+      var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+      /* Con pocas muestras el campo estimado casi no se mueve, y estirar su
+         diferencia de centesimas a todo el degradado pinta manchas que no
+         existen. La escala incluye el rango de lo medido: si el campo es
+         plano, se ve plano. */
+      if (sel.capa === "mu") {
+        d.muestras.forEach(function (m) {
+          if (typeof m[sel.param] === "number") {
+            lo = Math.min(lo, m[sel.param]); hi = Math.max(hi, m[sel.param]);
+          }
+        });
+      }
+      var span = (hi - lo) || 1;
+      var lado = d.area.celda * k;
+      leyenda(lo, hi, sel.capa === "sigma" ? 2 : d.dec);
+      d.grilla.forEach(function (g, i) {
+        partes.push('<rect x="' + (PX(g[1]) - lado / 2).toFixed(1) +
+          '" y="' + (PY(g[0]) - lado / 2).toFixed(1) +
+          '" width="' + lado.toFixed(1) + '" height="' + lado.toFixed(1) +
+          '" fill="' + color((v[i] - lo) / span) + '" opacity="' +
+          (hayFoto() ? "0.5" : "0.82") + '"/>');
+      });
+    } else {
+      var vals = d.muestras.map(function (s) { return s[sel.param]; })
+                           .filter(function (x) { return typeof x === "number"; });
+      if (vals.length) {
+        mLo = Math.min.apply(null, vals);
+        mHi = Math.max.apply(null, vals);
+        mPlano = Math.abs(mHi - mLo) < 1e-9;
+        mSpan = (mHi - mLo) || 1;
+        leyenda(mLo, mHi, d.dec);
+      } else {
+        leyenda(null);
+      }
+    }
+
+    /* Contorno del area. Si el area es un punto suelto no se dibuja el
+       poligono (seria invisible): se marca con una cruz chica. */
+    var caja = d.area.caja;
+    var esPunto = (caja[1] - caja[0]) * k < 3 && (caja[3] - caja[2]) * k < 3;
+    if (esPunto) {
+      var ax = PX((caja[2] + caja[3]) / 2), ay = PY((caja[0] + caja[1]) / 2);
+      partes.push('<g stroke="currentColor" stroke-width="1" opacity="0.4">' +
+        '<line x1="' + (ax - 5).toFixed(1) + '" y1="' + ay.toFixed(1) +
+        '" x2="' + (ax + 5).toFixed(1) + '" y2="' + ay.toFixed(1) + '"/>' +
+        '<line x1="' + ax.toFixed(1) + '" y1="' + (ay - 5).toFixed(1) +
+        '" x2="' + ax.toFixed(1) + '" y2="' + (ay + 5).toFixed(1) + '"/></g>');
+    } else {
+      partes.push('<polygon points="' + d.area.vertices.map(function (p) {
+        return PX(p[1]).toFixed(1) + "," + PY(p[0]).toFixed(1);
+      }).join(" ") + '" fill="none" stroke="currentColor" stroke-width="1.2" ' +
+        'stroke-dasharray="6 4" opacity="0.35"/>');
+    }
+
+    /* Sectores */
+    var hechoPorSector = {};
+    d.botes.forEach(function (b) {
+      if (b.sector !== null && b.sector !== undefined) hechoPorSector[b.sector] = b.indice;
+    });
+    (d.sectores || []).forEach(function (s) {
+      if (d.sectores.length < 2) return;
+      partes.push('<polygon points="' + s.vertices.map(function (p) {
+        return PX(p[1]).toFixed(1) + "," + PY(p[0]).toFixed(1);
+      }).join(" ") + '" fill="' + colorDe(s.bote) + '" fill-opacity="0.07" stroke="' +
+        colorDe(s.bote) + '" stroke-width="1.2" stroke-dasharray="5 3" opacity="0.8"/>');
+    });
+
+    /* Puntos de cada recorrido */
+    (d.rutas || []).forEach(function (ruta, s) {
+      var due = (d.sectores[s] || {}).bote;
+      var c = colorDe(due);
+      var hechos = hechoPorSector[s] || 0;
+      ruta.forEach(function (p, i) {
+        var hecho = i < hechos;
+        partes.push('<circle cx="' + PX(p[1]).toFixed(1) + '" cy="' + PY(p[0]).toFixed(1) +
+          '" r="' + (hecho ? 3.2 : 2.6) + '" fill="' + (hecho ? c : "none") +
+          '" stroke="' + c + '" stroke-width="1.1" opacity="' + (hecho ? 0.62 : 0.26) + '"/>');
+      });
+    });
+
+    /* Trazas, destinos y botes */
+    d.botes.forEach(function (b, i) {
+      var c = COLOR_BOTE[i % COLOR_BOTE.length];
+      if (b.traza.length > 1) {
+        partes.push('<polyline points="' + b.traza.map(function (p) {
+          return PX(p[1]).toFixed(1) + "," + PY(p[0]).toFixed(1);
+        }).join(" ") + '" fill="none" stroke="' + c + '" stroke-width="1.8" ' +
+          'stroke-linejoin="round" stroke-linecap="round" opacity="0.7"/>');
+      }
+      if (b.destino) {
+        var dx = PX(b.destino[1]), dy = PY(b.destino[0]);
+        partes.push('<g opacity="0.95"><circle cx="' + dx.toFixed(1) + '" cy="' + dy.toFixed(1) +
+          '" r="9" fill="none" stroke="' + c + '" stroke-width="1.4" stroke-dasharray="3.5 3"/>' +
+          '<circle cx="' + dx.toFixed(1) + '" cy="' + dy.toFixed(1) +
+          '" r="2" fill="' + c + '"/></g>');
+        /* Linea de demanda: del bote al destino. Dice de un vistazo para
+           donde hay que ir, que es lo que se mira en el campo. */
+        if (b.pos) {
+          partes.push('<line x1="' + PX(b.pos[1]).toFixed(1) + '" y1="' + PY(b.pos[0]).toFixed(1) +
+            '" x2="' + dx.toFixed(1) + '" y2="' + dy.toFixed(1) + '" stroke="' + c +
+            '" stroke-width="1" stroke-dasharray="2 4" opacity="0.5"/>');
+        }
+      }
+      if (b.pos && b.retenido) {
+        partes.push('<circle cx="' + PX(b.pos[1]).toFixed(1) + '" cy="' +
+          PY(b.pos[0]).toFixed(1) + '" r="' + (d.seguridad.retener * k).toFixed(1) +
+          '" fill="none" stroke="var(--bad)" stroke-width="1.2" ' +
+          'stroke-dasharray="4 3" opacity="0.85"/>');
+      }
+      if (b.pos) {
+        /* yaw: 0 = norte, crece en sentido horario. El triangulo se dibuja
+           apuntando arriba, asi que rotate(yaw) lo deja en el rumbo real. */
+        var ang = (b.yaw || 0);
+        partes.push('<g transform="translate(' + PX(b.pos[1]).toFixed(1) + ',' +
+          PY(b.pos[0]).toFixed(1) + ')">' +
+          '<circle r="11" fill="' + c + '" opacity="0.16"/>' +
+          '<g transform="rotate(' + ang.toFixed(1) + ')">' +
+          '<polygon points="0,-9 6,7 0,3.6 -6,7" fill="' + c + '" ' +
+          'stroke="var(--panel)" stroke-width="1.2" stroke-linejoin="round"/></g></g>');
+      }
+    });
+
+    /* Muestras */
+    d.muestras.forEach(function (s) {
+      var flojo = String(s.estable) === "0";
+      var relleno = "none", r = 3.6;
+      if (mLo !== null && typeof s[sel.param] === "number") {
+        /* Sin rango, todas las muestras valen lo mismo: el tono del medio,
+           igual que la leyenda. Con t=0 salian todas del violeta mas oscuro. */
+        relleno = color(mPlano ? 0.55 : (s[sel.param] - mLo) / mSpan);
+        r = 4.6;
+      }
+      var borde = hayFoto() ? "#fff" : "currentColor";
+      partes.push('<circle cx="' + PX(s.y).toFixed(1) + '" cy="' + PY(s.x).toFixed(1) +
+        '" r="' + r + '" fill="' + relleno + '" stroke="' + borde + '" stroke-width="1.2" ' +
+        'opacity="' + (flojo ? 0.5 : 0.95) + '"' +
+        (flojo ? ' stroke-dasharray="2 1.5"' : "") + "/>");
+    });
+
+    var svg = document.getElementById("svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    if (pantallaUnica()) svg.removeAttribute("height"); else svg.setAttribute("height", H);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Mapa del area con las trayectorias y las muestras");
+    svg.innerHTML = partes.join("");
+
+    regla(k);
+    instrumento(d);
+    atribucion();
+  }
+
+  /* Regla grafica: se elige un numero redondo que ocupe entre 60 y 150 px. */
+  function regla(k) {
+    var m = pasoLindo(90 / k);
+    if (m * k < 55) m = pasoLindo(m * 2);
+    var el = document.getElementById("regla");
+    el.hidden = false;
+    el.innerHTML = '<div class="vara" style="width:' + (m * k).toFixed(0) + 'px"></div>' +
+      '<span>' + (m >= 1000 ? (m / 1000) + " km" : m + " m") + '</span>';
+  }
+
+  /* La rosa de los vientos, chica y en px, con la aguja del rumbo real del
+     bote encima. Reemplaza al triangulo suelto que se dibujaba en metros y
+     terminaba ocupando media pantalla. */
+  function instrumento(d) {
+    var el = document.getElementById("instr");
+    var b = (d.botes || []).filter(function (x) { return x.pos; })[0];
+    var yaw = b && typeof b.yaw === "number" ? ((b.yaw % 360) + 360) % 360 : null;
+
+    var aguja = "";
+    if (yaw !== null) {
+      aguja = '<g transform="rotate(' + yaw.toFixed(1) + ' 24 24)">' +
+        '<polygon points="24,7 28.5,26 24,22.5 19.5,26" fill="var(--b1)"/></g>';
+    }
+    var rosa = '<svg viewBox="0 0 48 48" aria-hidden="true">' +
+      '<circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="1" opacity="0.22"/>' +
+      '<g stroke="currentColor" opacity="0.3" stroke-width="1">' +
+        '<line x1="24" y1="5" x2="24" y2="9"/><line x1="24" y1="39" x2="24" y2="43"/>' +
+        '<line x1="5" y1="24" x2="9" y2="24"/><line x1="39" y1="24" x2="43" y2="24"/></g>' +
+      '<text x="24" y="7.5" font-size="8.5" font-weight="700" text-anchor="middle" ' +
+        'fill="currentColor" opacity="0.85">N</text>' +
+      aguja +
+      '<circle cx="24" cy="24" r="2" fill="currentColor" opacity="0.5"/></svg>';
+
+    var filas = "";
+    if (yaw !== null) filas += "<dt>Rumbo</dt><dd>" + yaw.toFixed(0) + "&deg;</dd>";
+    if (b && b.pos && b.destino) {
+      var br = rumbo(b.destino[0] - b.pos[0], b.destino[1] - b.pos[1]);
+      var ds = distancia(b.pos, b.destino);
+      filas += "<dt>Al destino</dt><dd>" + br.toFixed(0) + "&deg;</dd>";
+      filas += "<dt>Falta</dt><dd>" + (ds < 10 ? ds.toFixed(1) : ds.toFixed(0)) + " m</dd>";
+    }
+    if (!filas) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = rosa + "<dl>" + filas + "</dl>";
+  }
+
+  /* Atribucion de la imagen. Esri y OSM la exigen; no es opcional. */
+  function atribucion() {
+    var el = document.getElementById("atrib");
+    if (hayFoto() && fondo.atribucion) {
+      el.hidden = false;
+      el.textContent = fondo.atribucion;
+    } else { el.hidden = true; }
+  }
+
+  /* ----------------------------------------------------------- ubicacion */
+
+  function mercY(lat) { return Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)); }
+
+  function aLatLon(o, x, y) {
+    return [o[0] + x / 111320.0,
+            o[1] + y / (111320.0 * Math.cos(o[0] * Math.PI / 180))];
+  }
+
+  function panelUbicacion(d) {
+    var caja = document.getElementById("caja-ubicacion");
+    var c = fondo && fondo.contexto;
+    var o = d.area.origen;
+    caja.hidden = false;
+
+    if (!c || !o) {
+      document.getElementById("ubicacion").innerHTML =
+        '<div class="sinmapa"><strong>' +
+        (o ? "Sin imagen de este lugar" : "Esperando el HOME del bote") +
+        '</strong><span>' +
+        (o ? o[0].toFixed(5) + ", " + o[1].toFixed(5)
+           : "con --sin-home el marco es el NED del bote y no hay lat/lon que ubicar") +
+        '</span></div>';
+      return;
+    }
+
+    var W = 100, H = W * c.alto_px / c.ancho_px;
+    function fx(lon) { return (lon - c.oeste) / (c.este - c.oeste) * W; }
+    function fy(lat) {
+      return (mercY(c.norte) - mercY(lat)) / (mercY(c.norte) - mercY(c.sur)) * H;
+    }
+
+    var cj = d.area.caja;                 // [xmin, xmax, ymin, ymax]
+    var ne = aLatLon(o, cj[1], cj[3]), so = aLatLon(o, cj[0], cj[2]);
+    var x = fx(so[1]), y = fy(ne[0]);
+    var an = fx(ne[1]) - x, al = fy(so[0]) - y;
+    var cx = x + an / 2, cy = y + al / 2;
+
+    var kmTotal = (c.este - c.oeste) * 111320 *
+                  Math.cos((c.norte + c.sur) / 2 * Math.PI / 180) / 1000;
+
+    /* Encuadre del minimapa: la vista general, ~4 km alrededor del area, para
+       ubicarse respecto de la orilla y del cuerpo de agua. El detalle ya lo da
+       el mapa grande; aca los botones acercan o alejan. */
+    var kmVer = ubi.factor === null ? Math.min(kmTotal, 4.0) : kmTotal / ubi.factor;
+    kmVer = Math.max(Math.min(kmVer, kmTotal), kmTotal / 64);
+
+    /* El recorte impone su propio formato apaisado en vez de heredar el de la
+       imagen: el contexto del patio es vertical (1280x1536) y estiraba la
+       columna derecha casi 400 px para no mostrar nada util. */
+    var vw = Math.min(W, W * kmVer / kmTotal);
+    var vh = Math.min(H, vw * 0.56);
+    var vx = Math.min(Math.max(0, cx - vw / 2), Math.max(0, W - vw));
+    var vy = Math.min(Math.max(0, cy - vh / 2), Math.max(0, H - vh));
+    kmVer = kmTotal * vw / W;
+
+    /* La marca del area se dibuja en unidades del viewBox para que no crezca
+       con el zoom: se corrige por el factor de recorte. */
+    var u = vw / W;                       // 1 = vista completa
+    var partes = [
+      '<image href="' + c.url + '" x="0" y="0" width="' + W +
+        '" height="' + H.toFixed(2) + '"/>',
+      '<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" width="' +
+        Math.max(an, 0.4 * u).toFixed(2) + '" height="' + Math.max(al, 0.4 * u).toFixed(2) +
+        '" fill="none" stroke="#FF3B30" stroke-width="' + (0.5 * u).toFixed(3) + '"/>'
+    ];
+    /* El circulo solo hace falta cuando el area es tan chica que el recuadro
+       no se ve. Con zoom, el recuadro ya se lee solo y el circulo estorba. */
+    if (Math.max(an, al) < 4 * u) {
+      partes.push('<circle cx="' + cx.toFixed(2) + '" cy="' + cy.toFixed(2) +
+        '" r="' + (3.2 * u).toFixed(2) + '" fill="none" stroke="#FF3B30" stroke-width="' +
+        (0.5 * u).toFixed(3) + '" opacity="0.85"/>');
+    }
+
+    var fuera = 0;
+    (d.botes || []).forEach(function (b, i) {
+      if (!b.pos) return;
+      var ll = aLatLon(o, b.pos[0], b.pos[1]);
+      var bx = fx(ll[1]), by = fy(ll[0]);
+      if (bx < vx || bx > vx + vw || by < vy || by > vy + vh) { fuera++; return; }
+      partes.push('<circle cx="' + bx.toFixed(2) + '" cy="' + by.toFixed(2) +
+        '" r="' + (1.5 * u).toFixed(2) + '" fill="' + COLOR_BOTE[i % COLOR_BOTE.length] + '" ' +
+        'stroke="#fff" stroke-width="' + (0.45 * u).toFixed(3) + '"/>');
+    });
+
+    var anchoVista = kmVer >= 1 ? kmVer.toFixed(1) + " km" : Math.round(kmVer * 1000) + " m";
+    document.getElementById("ubicacion").innerHTML =
+      '<div class="ubi"><div class="flota">' +
+        '<button type="button" class="icono" data-ubi="-" title="Alejar">&minus;</button>' +
+        '<button type="button" class="icono" data-ubi="+" title="Acercar">+</button>' +
+        '<button type="button" data-ubi="0" title="Vista completa">Todo</button>' +
+      '</div><svg viewBox="' + vx.toFixed(2) + " " + vy.toFixed(2) + " " +
+        vw.toFixed(2) + " " + vh.toFixed(2) + '" preserveAspectRatio="xMidYMid slice" ' +
+        'role="img" aria-label="Ubicacion del area dentro del cuerpo de agua">' +
+        partes.join("") + '</svg></div>' +
+      '<div class="pie"><span>' + anchoVista + ' de ancho' +
+      (fuera ? ' &middot; ' + fuera + ' fuera de vista' : '') + '</span>' +
+      '<span>' + o[0].toFixed(5) + ", " + o[1].toFixed(5) + '</span></div>';
+  }
+
+  /* --------------------------------------------------------------- botes */
+
+  var FIJOS = { 0: "Sin fijo", 1: "Sin fijo", 2: "2D", 3: "3D", 4: "DGPS",
+                5: "RTK flot.", 6: "RTK fijo" };
+  var MODOS = { 1: "Manual", 2: "Altitude", 3: "Position", 4: "Auto", 5: "Acro",
+                6: "Offboard", 7: "Stabilized", 8: "Rattitude" };
+  function modoPX4(n) {
+    if (n === null || n === undefined) return "--";
+    var main = Math.floor(n / 65536) % 256;
+    return MODOS[main] || ("modo " + n);
+  }
+  function puntoCardinal(g) {
+    var n = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+    return n[Math.round(((g % 360) + 360) % 360 / 45) % 8];
+  }
+
+  /* Estado del vehiculo: llega por la linea TELE que manda la Pi cada 2 s. */
+  function vehiculo(b) {
+    var t = b.tele || {};
+    var hay = Object.keys(t).some(function (k) { return t[k] !== null && t[k] !== undefined; });
+    var h = '<div class="sub"><span>Vehiculo</span>';
+    if (hay && b.tele_edad !== null && b.tele_edad > 8) {
+      h += '<span class="viejo">dato de hace ' + Math.round(b.tele_edad) + ' s</span>';
+    }
+    h += "</div>";
+    if (!hay) {
+      return h + '<p class="sintele">Sin telemetria del vehiculo todavia (bateria, GPS y ' +
+        'velocidad llegan por la radio cuando la Pi manda la linea TELE).</p>';
+    }
+
+    var bat = "--", batS = "", med = "";
+    if (t.bat_v !== null && t.bat_v !== undefined) {
+      bat = t.bat_v.toFixed(1) + "<small>V</small>";
+      var partes = [];
+      if (t.bat_a !== null && t.bat_a !== undefined) partes.push(t.bat_a.toFixed(1) + " A");
+      if (t.bat_pct !== null && t.bat_pct !== undefined) partes.push(Math.round(t.bat_pct) + " %");
+      batS = partes.join(" · ");
+    }
+    if (t.bat_pct !== null && t.bat_pct !== undefined) {
+      var col = t.bat_pct > 30 ? "var(--ok)" : t.bat_pct > 15 ? "var(--warn)" : "var(--bad)";
+      med = '<div class="medidor" style="--m:' + col + '"><i style="width:' +
+            Math.max(2, Math.min(100, t.bat_pct)) + '%"></i></div>';
+    }
+
+    var fijo = (t.fix === null || t.fix === undefined) ? "--" : (FIJOS[t.fix] || ("tipo " + t.fix));
+    var malGps = t.fix !== null && t.fix !== undefined && t.fix < 3;
+    var gpsS = [];
+    if (t.sats !== null && t.sats !== undefined) gpsS.push(t.sats + " sat");
+    if (t.hdop !== null && t.hdop !== undefined) gpsS.push("HDOP " + t.hdop.toFixed(1));
+
+    var vel = (t.vel === null || t.vel === undefined) ? "--"
+              : t.vel.toFixed(1) + "<small>m/s</small>";
+    var velS = (t.vel === null || t.vel === undefined) ? "" : (t.vel * 3.6).toFixed(1) + " km/h";
+
+    return h + '<div class="mini">' +
+      '<div><div class="k">Bateria</div><div class="v">' + bat + "</div>" +
+        '<div class="s">' + (batS || "&nbsp;") + "</div>" + med + "</div>" +
+      '<div><div class="k">GPS</div><div class="v' + (malGps ? " mal" : "") + '">' + fijo + "</div>" +
+        '<div class="s">' + (gpsS.join(" · ") || "&nbsp;") + "</div></div>" +
+      '<div><div class="k">Velocidad</div><div class="v">' + vel + "</div>" +
+        '<div class="s">' + (velS || "&nbsp;") + "</div></div>" +
+      '<div><div class="k">Modo</div><div class="v">' + modoPX4(t.modo) + "</div>" +
+        '<div class="s">' + (t.armado === null || t.armado === undefined ? "&nbsp;"
+          : (t.armado ? "armado" : "desarmado")) + "</div></div>" +
+      "</div>";
+  }
+
+  function m1(v) { var t = v.toFixed(1); return t === "-0.0" ? "0.0" : t; }
+
+  function panelBotes(d) {
+    if (!d.botes.length) {
+      document.getElementById("botes").innerHTML = '<p class="vacio">sin contacto todavia</p>';
+      return;
+    }
+    document.getElementById("botes").innerHTML = d.botes.map(function (b, i) {
+      var c = COLOR_BOTE[i % COLOR_BOTE.length];
+      var termino = /termin/i.test(b.fase || "");
+      var fase = b.retenido
+        ? '<span class="fase alerta">retenido por ' + esc(b.retenido_por) + "</span>"
+        : '<span class="fase' + (termino ? " ok" : "") + '">' + esc(b.fase) + "</span>";
+
+      var pct = b.puntos ? Math.round(100 * b.indice / b.puntos) : 0;
+      var falta = (b.pos && b.destino) ? distancia(b.pos, b.destino) : null;
+
+      var h = '<div class="bote" style="--c:' + c + '">' +
+        '<div class="bote-cab"><span class="punto"></span><b>' + esc(b.id) + "</b>" + fase + "</div>" +
+        '<div class="avance"><i style="width:' + pct + '%"></i></div>' +
+        "<dl>" +
+        "<dt>Recorrido</dt><dd>" + b.indice + " / " + b.puntos + "</dd>" +
+        "<dt>Muestras</dt><dd>" + b.muestras + "</dd>" +
+        "<dt>Posicion</dt><dd>" + (b.pos ? m1(b.pos[0]) + ", " + m1(b.pos[1]) : "--") + "</dd>" +
+        "<dt>Destino</dt><dd>" + (b.destino ? m1(b.destino[0]) + ", " + m1(b.destino[1]) : "--") + "</dd>";
+      if (b.pos && d.area.origen) {
+        var ll = aLatLon(d.area.origen, b.pos[0], b.pos[1]);
+        h += "<dt>Coordenadas</dt><dd>" + ll[0].toFixed(6) + ", " + ll[1].toFixed(6) + "</dd>";
+      }
+
+      if (falta !== null) {
+        h += "<dt>Falta</dt><dd class=\"grande\">" +
+             (falta < 10 ? falta.toFixed(1) : falta.toFixed(0)) + " m</dd>";
+      }
+      h += "<dt>Sector</dt><dd>" + (b.sector === null || b.sector === undefined
+             ? "--" : (b.sector + 1)) + "</dd></dl>";
+      /* Orden de lectura: alarma, estado del vehiculo, y recien despues la
+         lista de datos de la mision. */
+      var dlHtml = h.slice(h.indexOf("<dl>"));
+      h = h.slice(0, h.indexOf("<dl>"));
+
+      /* Las descartadas son la falla cara: el bote mide bien, manda bien, y
+         la base tira todo. Antes solo se veia en el log del servidor. */
+      if (b.descartadas) {
+        h += '<div class="nota"><b>' + b.descartadas + ' muestra' +
+             (b.descartadas > 1 ? 's' : '') + ' descartada' +
+             (b.descartadas > 1 ? 's' : '') + '</b>' +
+             esc(b.motivo_descarte || "motivo desconocido") + "</div>";
+      }
+      h += vehiculo(b) + dlHtml;
+      return h + "</div>";
+    }).join("") + separaciones(d);
+  }
+
+  function separaciones(d) {
+    var s = d.seguridad || {};
+    var pares = s.separaciones || [];
+    if (!pares.length) return "";
+    var min = Math.min.apply(null, pares.map(function (p) { return p[2]; }));
+    var mal = min < s.retener;
+    return '<div class="sep' + (mal ? " alerta" : "") + '">' +
+      "<span>separacion</span><span>" + min.toFixed(1) + " m" +
+      (mal ? "" : " (retiene a " + s.retener + ")") + "</span></div>";
+  }
+
+  /* --------------------------------------------------------------- tabla */
+
+  function tabla(d) {
+    var ult = d.muestras.slice(-14).reverse();
+    document.getElementById("cuenta-muestras").textContent =
+      d.muestras.length ? d.muestras.length + " en total" : "";
+    if (!ult.length) {
+      document.getElementById("tabla").innerHTML = '<p class="vacio">todavia sin muestras</p>';
+      return;
+    }
+    var p = d.parametros;
+    var total = d.muestras.length;
+    document.getElementById("tabla").innerHTML =
+      "<table><tr><th>#</th><th>hora</th><th>posicion</th>" +
+      p.map(function (x) {
+        return "<th>" + esc(x.id === "temp" ? "T" : x.id) +
+               (x.unidad ? ' <span class="unidad">' + esc(x.unidad) + "</span>" : "") +
+               "</th>";
+      }).join("") + "</tr>" + ult.map(function (s, i) {
+        var flojo = String(s.estable) === "0";
+        var f = flojo ? ' class="flojo"' : "";
+        return "<tr><td class=\"tenue\">" + (total - i) + "</td>" +
+          "<td" + f + ">" + esc(s.t.slice(11)) + "</td>" +
+          "<td" + (flojo ? ' class="flojo"' : ' class="tenue"') + ">" +
+            fmt(s.x, 1) + ", " + fmt(s.y, 1) + "</td>" +
+          p.map(function (x) {
+            var cl = flojo ? "flojo" : (x.id === sel.param ? "destacado" : "");
+            return "<td" + (cl ? ' class="' + cl + '"' : "") + ">" +
+                   fmt(s[x.id], x.decimales) + "</td>";
+          }).join("") + "</tr>";
+      }).join("") + "</table>";
+  }
+
+  /* ------------------------------------------------------------- barras */
+
+  /* Un cuadro por parametro con la ultima lectura, su recorrido y cuanto se
+     movio. Son ademas el selector del mapa -- el parametro elegido es el que
+     colorea las muestras y el campo -- asi que la fila de pastillas sobra. */
+  function kpis(d) {
+    var cont = document.getElementById("kpis");
+    cont.innerHTML = d.parametros.map(function (p) {
+      var serie = d.muestras.map(function (s) { return s[p.id]; })
+                            .filter(function (v) { return typeof v === "number"; });
+      var ult = serie.length ? serie[serie.length - 1] : null;
+      var rango = serie.length
+        ? fmt(Math.min.apply(null, serie), p.decimales) + " – " +
+          fmt(Math.max.apply(null, serie), p.decimales)
+        : "sin lecturas";
+
+      /* El delta no se colorea: ni el pH ni el oxigeno tienen una direccion
+         "buena", asi que verde/rojo mentiria. Solo dice cuanto se movio. */
+      var delta = "";
+      if (serie.length > 1) {
+        var dv = serie[serie.length - 1] - serie[serie.length - 2];
+        delta = (dv > 0 ? "↑ +" : dv < 0 ? "↓ " : "→ ") + fmt(dv, p.decimales);
+      }
+
+      return '<button type="button" class="kpi' + (sel.param === p.id ? " on" : "") +
+        '" style="--c:' + colorParam(p.id) + '" data-param="' + esc(p.id) + '" aria-pressed="' + (sel.param === p.id) + '">' +
+        '<span class="et"><span class="sel"></span>' + esc(p.etiqueta) + "</span>" +
+        '<div class="val">' + (ult === null ? "--" : fmt(ult, p.decimales)) +
+          (p.unidad ? '<span class="u">' + esc(p.unidad) + "</span>" : "") + "</div>" +
+        '<svg class="chispa" data-serie="' + esc(p.id) + '" aria-hidden="true"></svg>' +
+        '<div class="pie2"><span>' + rango + '</span><span class="d">' + delta + "</span></div>" +
+        "</button>";
+    }).join("");
+
+    /* Las chispas se dibujan recien despues de medir el ancho real del
+       cuadro, asi el trazo mide 2 px de verdad y el punto final es redondo
+       (estirar un viewBox fijo los deformaria). */
+    Array.prototype.forEach.call(cont.querySelectorAll(".chispa"), function (svg) {
+      var id = svg.getAttribute("data-serie");
+      chispa(svg, d.muestras.map(function (s) { return s[id]; })
+                            .filter(function (v) { return typeof v === "number"; }),
+             sel.param === id);
+    });
+  }
+
+  /* Tendencia de los ultimos 12 puntos. */
+  function chispa(svg, serie, activa) {
+    var W = Math.max(40, Math.round(svg.getBoundingClientRect().width));
+    var H = 32, pad = 6;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("height", H);
+    var v = serie.slice(-12);
+    if (!v.length) { svg.innerHTML = ""; return; }
+
+    var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+    var tinta = colorParam(svg.getAttribute("data-serie"));
+    function X(i) { return v.length < 2 ? W / 2 : pad + i * (W - 2 * pad) / (v.length - 1); }
+    function Y(x) { return hi === lo ? H / 2 : H - pad - ((x - lo) / (hi - lo)) * (H - 2 * pad); }
+
+    var partes = [];
+    if (v.length > 1) {
+      partes.push('<polyline points="' + v.map(function (x, i) {
+        return X(i).toFixed(1) + "," + Y(x).toFixed(1);
+      }).join(" ") + '" fill="none" stroke="' + tinta + '" stroke-width="2" ' +
+        'stroke-linejoin="round" stroke-linecap="round" opacity="' +
+        (activa ? 1 : 0.8) + '"/>');
+    }
+    /* Punto final de 8 px con anillo del color de la tarjeta, para que no se
+       funda con la linea ni con el borde. */
+    partes.push('<circle cx="' + X(v.length - 1).toFixed(1) + '" cy="' +
+      Y(v[v.length - 1]).toFixed(1) + '" r="4" fill="' + tinta +
+      '" stroke="var(--panel)" stroke-width="2"/>');
+    svg.innerHTML = partes.join("");
+  }
+
+  function dur(seg) {
+    seg = Math.max(0, Math.round(seg));
+    var h = Math.floor(seg / 3600), m = Math.round((seg % 3600) / 60);
+    if (h && m) return h + " h " + m + " min";
+    if (h) return h + " h";
+    return m + " min";
+  }
+
+  /* Lo que de verdad se quiere saber de un vistazo en el bote: hace cuanto
+     se arranco, a que ritmo entran las muestras y cuanto falta a ese ritmo.
+     Con eso se decide si la bateria da para terminar. */
+  function resumenSesion(d) {
+    var t0 = new Date(d.arrancada), partes = [];
+    if (isNaN(t0.getTime())) return d.registro;
+    var seg = (Date.now() - t0.getTime()) / 1000;
+    partes.push("desde " + ("0" + t0.getHours()).slice(-2) + ":" +
+                ("0" + t0.getMinutes()).slice(-2));
+    partes.push(dur(seg));
+    var horas = seg / 3600;
+    if (horas > 0.05 && d.muestras.length) {
+      var ritmo = d.muestras.length / horas;
+      partes.push(ritmo.toFixed(0) + " muestras/h");
+      var faltan = d.puntos_total - d.puntos_hechos;
+      var restan = faltan > 0 && ritmo > 0.2 ? faltan / ritmo * 3600 : 0;
+      /* Una estimacion de mas de ocho horas no informa nada: significa que
+         el ritmo todavia no se asento. Mejor no decir nada que mentir. */
+      if (restan > 0 && restan < 8 * 3600) partes.push("faltan ~" + dur(restan));
+    }
+    return partes.join("  ·  ");
+  }
+
+  function barras(d) {
+    var capas = d.con_gp ? CAPAS : CAPAS.filter(function (c) { return c[0] === ""; });
+    if (!d.con_gp) sel.capa = "";
+    var html = capas.length < 2 ? "" : capas.map(function (c) {
+      return '<button type="button" data-capa="' + c[0] + '" class="' +
+        (sel.capa === c[0] ? "on" : "") + '">' + c[1] + "</button>";
+    }).join("");
+    if (hayImagen(fondo) && capas.length >= 2) {
+      html += '<button type="button" data-fondo="1" class="' +
+        (sel.fondo ? "on" : "") + '">Mapa real</button>';
+    }
+    var capasEl = document.getElementById("capas");
+    capasEl.innerHTML = html;
+    capasEl.style.display = html ? "" : "none";
+    document.getElementById("lienzo").style.marginTop = html ? "" : "0";
+
+    var par = d.parametros.filter(function (p) { return p.id === sel.param; })[0];
+    document.getElementById("ley-que").textContent = par
+      ? par.etiqueta + (par.unidad ? " (" + par.unidad + ")" : "") : "";
+  }
+
+  /* --------------------------------------------------------- aviso mapa */
+
+  var firmaBanner = null;
+
+  function bannerMapa() {
+    var caja = document.getElementById("caja-mapa");
+    var el = document.getElementById("mapa-aviso");
+    if (!mapa || !mapa.listo) { caja.hidden = true; firmaBanner = null; return; }
+    var t = mapa.tarea || {};
+    var firma = [mapa.cobertura, t.activa ? "b" + t.hechas : "", t.error || "",
+                 mapa.internet, mapa.falta ? mapa.falta.nombre : ""].join("|");
+    if (firma === firmaBanner) return;
+    firmaBanner = firma;
+
+    if (t.activa) {
+      caja.hidden = false;
+      var pct = t.total ? Math.round(100 * t.hechas / t.total) : 0;
+      el.innerHTML = "<p>Bajando el mapa...</p><p class=\"vacio\">" +
+        esc(t.sitio || "") + " &middot; " + t.hechas + "/" + (t.total || "?") +
+        " teselas (" + pct + "%)</p>";
+      return;
+    }
+    if (t.error) {
+      caja.hidden = false;
+      el.innerHTML = "<p>No se pudo bajar el mapa</p><p class=\"vacio\">" +
+        esc(t.error) + "</p><div class=\"barra\" style=\"margin:10px 0 0\">" +
+        "<button type=\"button\" data-mapa=\"bajar\">Reintentar</button></div>";
+      return;
+    }
+    if (!mapa.falta || mapa.cobertura === "completa" ||
+        mapa.cobertura === "omitido" || mapa.cobertura === "sin_home") {
+      caja.hidden = true;
+      return;
+    }
+
+    caja.hidden = false;
+    var f = mapa.falta;
+    var parcial = mapa.cobertura === "contexto";
+    el.innerHTML =
+      "<p><strong>" + (parcial ? "Falta el detalle de este lugar"
+                               : "Lugar nuevo, sin mapa") + "</strong></p>" +
+      "<p class=\"vacio\">~" + f.mb + " MB (" + f.teselas + " teselas). " +
+      "Se baja una vez y despues no se necesita internet.</p>" +
+      (mapa.internet
+        ? "<input id=\"mapa-nombre\" type=\"text\" class=\"nombre\" " +
+          "placeholder=\"nombre del lugar\" value=\"" +
+          String(f.nombre).replace(/"/g, "") + "\">" +
+          "<div class=\"barra\" style=\"margin:10px 0 0\">" +
+          "<button type=\"button\" data-mapa=\"bajar\">Descargar</button>" +
+          "<button type=\"button\" data-mapa=\"omitir\">No preguntar aca</button>" +
+          "</div>"
+        : "<p class=\"vacio\">Sin internet. Prende el hotspot un momento y " +
+          "se baja en segundos; si no, la mision sigue igual y el mapa queda " +
+          "con el marco metrico.</p><div class=\"barra\" style=\"margin:10px 0 0\">" +
+          "<button type=\"button\" data-mapa=\"reintentar\">Reintentar</button></div>");
+  }
+
+  function armarFondo(s, cobertura, capas) {
+    if (!s) return null;
+    var f = (cobertura === "completa" && s.detalle)
+      ? Object.assign({}, s.detalle, { url: s.url })
+      : {};
+    f.atribucion = s.atribucion;
+    if (s.contexto) f.contexto = s.contexto;
+    if (capas && capas.length) f.capas = capas;
+    return f;
+  }
+
+  function verMapa(forzarRed) {
+    fetch("/api/mapa" + (forzarRed ? "?red=1" : "")).then(function (r) {
+      return r.json();
+    }).then(function (j) {
+      mapa = j;
+      var antes = hayImagen(fondo);
+      fondo = armarFondo(j.sitio, j.cobertura, j.capas);
+      /* No se enciende solo si la tesela bajada es la de "sin imagen" de Esri:
+         es una plancha gris que tapa el mapa y no aporta nada. El catalogo ya
+         lo marca al bajarla. */
+      var util = hayImagen(fondo) && !(j.sitio && j.sitio.detalle &&
+                                       j.sitio.detalle.sin_imagen);
+      if (!antes && util) sel.fondo = true;
+      bannerMapa();
+      if (ultimo) pintar(ultimo);
+    }).catch(function () { });
+  }
+
+  function postMapa(url) {
+    var campo = document.getElementById("mapa-nombre");
+    var cuerpo = campo && campo.value.trim()
+      ? JSON.stringify({ nombre: campo.value.trim() }) : "{}";
+    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                 body: cuerpo })
+      .then(function () { verMapa(); }).catch(function () { });
+  }
+
+  /* --------------------------------------------------------------- ciclo */
+
+  function pintar(d) {
+    if (!d.listo) {
+      document.getElementById("sesion").textContent = "esperando a la mision...";
+      return;
+    }
+    ultimo = d;
+    d.dec = (d.parametros.filter(function (p) { return p.id === sel.param; })[0] || {}).decimales || 2;
+
+    /* Latido por bote: cuando cambio su posicion por ultima vez. */
+    (d.botes || []).forEach(function (b) {
+      var clave = b.pos ? b.pos.join(",") : "";
+      var v = visto[b.id];
+      if (!v || v.pos !== clave) visto[b.id] = { pos: clave, t: Date.now() };
+    });
+
+    document.getElementById("titulo").textContent = d.area.nombre;
+    document.getElementById("sesion").textContent = resumenSesion(d);
+    document.getElementById("archivo").textContent = d.registro;
+    chips(d);
+    kpis(d); barras(d); dibujar(d); panelBotes(d); panelUbicacion(d); tabla(d);
+  }
+
+  function cargar() {
+    fetch("/api/estado").then(function (r) { return r.json(); }).then(pintar)
+      .catch(function () {
+        document.getElementById("sesion").textContent = "sin conexion con la base";
+        document.getElementById("chips").innerHTML =
+          '<span class="chip mal"><span class="luz"></span>sin conexion</span>';
+      });
+  }
+
+  /* ------------------------------------------------------------- eventos */
+
+  document.addEventListener("click", function (ev) {
+    var bz = ev.target.closest("button[data-zoom]");
+    if (bz) {
+      var q = bz.dataset.zoom;
+      if (q === "0") { vista.auto = true; }
+      else {
+        vista.auto = false;
+        vista.k = Math.max(0.02, Math.min(K_MAX,
+          vista.k * (q === "+" ? 1.6 : 1 / 1.6)));
+      }
+      if (ultimo) dibujar(ultimo);
+      return;
+    }
+    var bu = ev.target.closest("button[data-ubi]");
+    if (bu) {
+      var p = bu.dataset.ubi;
+      var actual = ubi.factor === null ? 9 : ubi.factor;   // el automatico ~1,2 km
+      if (p === "0") ubi.factor = 1;
+      else ubi.factor = Math.max(1, Math.min(64, actual * (p === "+" ? 1.7 : 1 / 1.7)));
+      if (ultimo) panelUbicacion(ultimo);
+      return;
+    }
+    var bm = ev.target.closest("button[data-mapa]");
+    if (bm) {
+      if (bm.dataset.mapa === "bajar") postMapa("/api/mapa/descargar");
+      else if (bm.dataset.mapa === "omitir") postMapa("/api/mapa/omitir");
+      else verMapa(true);
+      return;
+    }
+    var b = ev.target.closest("button[data-param], button[data-capa], button[data-fondo]");
+    if (!b) return;
+    if (b.dataset.param !== undefined) sel.param = b.dataset.param;
+    else if (b.dataset.fondo !== undefined) sel.fondo = !sel.fondo;
+    else sel.capa = b.dataset.capa;
+    if (ultimo) pintar(ultimo);
+  });
+
+  /* Arrastrar para mover y rueda para acercar: ademas de los botones, porque
+     en la notebook es lo que sale solo. */
+  (function () {
+    var svg = document.getElementById("svg");
+    var arr = null;
+    svg.addEventListener("pointerdown", function (ev) {
+      arr = { x: ev.clientX, y: ev.clientY };
+      svg.setPointerCapture(ev.pointerId);
+      svg.classList.add("arrastrando");
+    });
+    svg.addEventListener("pointermove", function (ev) {
+      if (!arr || !vista.k) return;
+      var dx = ev.clientX - arr.x, dy = ev.clientY - arr.y;
+      if (Math.abs(dx) + Math.abs(dy) < 2) return;
+      arr.x = ev.clientX; arr.y = ev.clientY;
+      vista.auto = false;
+      vista.cy -= dx / vista.k;          // pantalla derecha = este
+      vista.cx += dy / vista.k;          // pantalla abajo = sur
+      if (ultimo) dibujar(ultimo);
+    });
+    function soltar(ev) {
+      arr = null; svg.classList.remove("arrastrando");
+      if (ev && ev.pointerId !== undefined && svg.hasPointerCapture &&
+          svg.hasPointerCapture(ev.pointerId)) svg.releasePointerCapture(ev.pointerId);
+    }
+    svg.addEventListener("pointerup", soltar);
+    svg.addEventListener("pointercancel", soltar);
+    svg.addEventListener("wheel", function (ev) {
+      if (!vista.k) return;
+      ev.preventDefault();
+      vista.auto = false;
+      vista.k = Math.max(0.02, Math.min(K_MAX,
+        vista.k * (ev.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      if (ultimo) dibujar(ultimo);
+    }, { passive: false });
+  })();
+
+  var tempo = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(tempo);
+    tempo = setTimeout(function () { if (ultimo) dibujar(ultimo); }, 120);
+  });
+
+  pintarMarcas();
+  document.getElementById("rampa").style.background = cssRampa();
+  cargar();
+  setInterval(cargar, 1500);
+  verMapa();
+  setInterval(verMapa, 4000);
+})();
+</script>
+</body>
+</html>

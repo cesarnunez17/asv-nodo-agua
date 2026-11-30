@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calibracion del nodo</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="marcas" id="marcas"></div>
+    <span class="corte"></span>
+    <div class="ident">
+      <h1>Calibracion del nodo</h1>
+      <div class="estado-vivo"><span class="latido" id="latido"></span><span id="sub">conectando...</span></div>
+    </div>
+    <div class="acciones"><button id="refrescar" type="button">Releer circuitos</button></div>
+  </header>
+
+  <div class="grid" id="grid"></div>
+
+  <footer id="pie"></footer>
+
+</div>
+
+<script src="{{ url_for('static', filename='comun.js') }}"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* Los cuatro paneles muestran exactamente las mismas tres lineas, para que
+     sean comparables de un vistazo y queden del mismo alto. Lo propio de cada
+     circuito (pendiente del pH, constante K del EC) vive en su pantalla de
+     calibracion, que es donde significa algo. */
+  function ficha(s) {
+    var m = s.meta || {};
+    var filas = [
+      ["Alimentacion",
+       (m.vcc === null || m.vcc === undefined) ? "--" : NODO.fmt(m.vcc, 2) + " V",
+       m.vcc !== null && m.vcc !== undefined && m.vcc < 3.1],
+      ["Calibracion", NODO.textoCal(s.nombre, m.cal), NODO.nCal(m.cal) === 0],
+      ["Firmware", m.firmware || "--", false]
+    ];
+    return "<dl>" + filas.map(function (f) {
+      return "<dt>" + f[0] + "</dt><dd" + (f[2] ? ' class="alerta"' : "") + ">" + f[1] + "</dd>";
+    }).join("") + "</dl>";
+  }
+
+  function panel(s, temperatura) {
+    var responde = s.meta && s.meta.responde;
+    var cab = '<div class="cab"><span class="punto"></span><h2>' + s.etiqueta +
+              '</h2><span class="cod">' + s.nombre.toUpperCase() + "</span></div>";
+
+    if (!responde) {
+      return '<section class="panel mudo" style="--color: ' + NODO.COLOR[s.nombre] + '">' +
+             cab + '<p class="mensaje">No responde en el bus.</p></section>';
+    }
+    /* El panel entero es el enlace a la pantalla de ese sensor. */
+    return '<a class="panel" href="/calibrar/' + s.nombre + '" style="--color: ' +
+      NODO.COLOR[s.nombre] + '">' + cab +
+      '<div><div class="valor"><span class="num">' + NODO.fmt(s.valor, s.decimales) +
+      '</span><span class="uni">' + s.unidad + "</span></div>" +
+      NODO.rail(s, temperatura) + "</div>" +
+      "<div>" + NODO.traza(s) + NODO.pieTraza(s) + "</div>" + ficha(s) +
+      '<span class="boton" style="text-align:center">Calibrar</span></a>';
+  }
+
+  var grid = document.getElementById("grid");
+  var sub = document.getElementById("sub");
+  var pie = document.getElementById("pie");
+  var latido = document.getElementById("latido");
+  var btn = document.getElementById("refrescar");
+
+  function pintar(d) {
+    grid.innerHTML = d.sensores.map(function (s) { return panel(s, d.temperatura); }).join("");
+    var vivo = !d.bus || d.bus.vivo;
+    latido.className = "latido" + (vivo ? "" : " muerto");
+
+    if (!vivo) {
+      sub.innerHTML = '<span class="err">el hilo del bus no responde</span>';
+    } else {
+      var vivos = d.sensores.filter(function (s) { return s.meta && s.meta.responde; }).length;
+      sub.textContent = vivos + "/4 circuitos" +
+        (d.temperatura !== null ? " · compensando a " + NODO.fmt(d.temperatura, 2) + " C" : "");
+    }
+
+    var txt = "Ciclo " + d.ciclos +
+      " · la calibracion se guarda dentro de cada circuito EZO, no en la Raspberry.";
+    if (d.bus && d.bus.fallas) {
+      txt += " · " + d.bus.fallas + " vuelta(s) con error: " + d.bus.ultima_falla;
+    }
+    pie.textContent = txt;
+  }
+
+  function cargar() {
+    fetch("/api/estado").then(function (r) { return r.json(); }).then(pintar)
+      .catch(function () {
+        latido.className = "latido muerto";
+        sub.innerHTML = '<span class="err">sin conexion con la Raspberry</span>';
+      });
+  }
+
+  btn.addEventListener("click", function () {
+    btn.disabled = true;
+    NODO.postear("/api/refrescar", {}).catch(function () {})
+      .then(function () { cargar(); btn.disabled = false; });
+  });
+
+  NODO.marcas("marcas");
+  cargar();
+  setInterval(cargar, 2000);
+})();
+</script>
+</body>
+</html>

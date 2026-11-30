@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.bak
+.venv/
+# Datos generados (las carpetas se conservan con .gitkeep)
+data/sesiones/*
+data/calibraciones/*
+data/lecturas/*
+src/base/data/misiones/*
+src/base/static/mapas/*
+src/base/static/logos/*
+run/*
+!**/.gitkeep
+!src/base/static/logos/LEEME.txt
+*.ulg

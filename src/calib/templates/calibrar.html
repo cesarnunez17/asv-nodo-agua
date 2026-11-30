@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calibrar {{ etiqueta }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+</head>
+<body>
+<div class="wrap angosto" id="raiz">
+
+  <header>
+    <div class="marcas" id="marcas"></div>
+    <span class="corte"></span>
+    <div class="ident">
+      <h1 id="titulo">Calibrar {{ etiqueta }}</h1>
+      <div class="estado-vivo"><span class="latido" id="latido"></span><span id="sub">conectando...</span></div>
+    </div>
+    <div class="acciones"><a class="volver" href="/">Tablero</a></div>
+  </header>
+
+  <section class="lectura-viva" id="viva"></section>
+
+  <ol class="pasos" id="pasos"></ol>
+
+  <div class="zona-peligro">
+    <span>Borrar la calibracion devuelve el circuito a fabrica. No se puede deshacer.</span>
+    <button type="button" class="peligro" id="borrar">Borrar calibracion</button>
+  </div>
+
+  <footer>
+    <strong>Registro</strong>
+    <div class="tabla-scroll"><table class="registro" id="registro"></table></div>
+  </footer>
+
+</div>
+
+<script src="{{ url_for('static', filename='comun.js') }}"></script>
+<script>
+(function () {
+  "use strict";
+
+  var SENSOR = {{ sensor|tojson }};
+  var PASOS = {{ pasos|tojson }};
+  NODO.marcas("marcas");
+  var color = NODO.COLOR[SENSOR];
+  document.getElementById("raiz").style.setProperty("--color", color);
+
+  var estadoSensor = null;   // ultimo estado del sensor
+  var hechos = {};           // pasos ya cumplidos, segun el registro
+  var enVuelo = false;       // hay un comando viajando al circuito
+  var resultados = {};       // ultimo resultado por paso
+
+  /* ---------- lectura en vivo ---------- */
+
+  function fichaSensor(s) {
+    var m = s.meta || {}, filas = [];
+    filas.push(["Calibracion", NODO.textoCal(SENSOR, m.cal), NODO.nCal(m.cal) === 0]);
+    filas.push(["Alimentacion",
+      (m.vcc === null || m.vcc === undefined) ? "--" : NODO.fmt(m.vcc, 2) + " V",
+      m.vcc !== null && m.vcc !== undefined && m.vcc < 3.1]);
+
+    /* Aca si va lo propio de cada circuito: es donde significa algo. */
+    if (SENSOR === "ph" && m.slope) {
+      var p = String(m.slope).split(",");
+      if (p.length >= 3) {
+        var acido = parseFloat(p[1]), base = parseFloat(p[2]);
+        var sano = acido >= 95 && acido <= 105 && base >= 95 && base <= 105;
+        filas.push(["Pendiente", p[1] + " % / " + p[2] + " %", !sano]);
+        if (p.length >= 4) filas.push(["Offset", p[3] + " mV", false]);
+      }
+    }
+    if (SENSOR === "ec" && m.k) filas.push(["Constante K", String(m.k).split(",").pop(), false]);
+
+    return "<dl>" + filas.map(function (f) {
+      return "<dt>" + f[0] + "</dt><dd" + (f[2] ? ' class="alerta"' : "") + ">" + f[1] + "</dd>";
+    }).join("") + "</dl>";
+  }
+
+  function pintarViva(s, temperatura) {
+    if (!s.meta || !s.meta.responde) {
+      document.getElementById("viva").innerHTML =
+        '<p class="mensaje">El circuito no responde en el bus.</p>';
+      return;
+    }
+    document.getElementById("viva").innerHTML =
+      '<div class="fila"><span class="num">' + NODO.fmt(s.valor, s.decimales) +
+      '</span><span class="uni">' + s.unidad + "</span></div>" +
+      NODO.rail(s, temperatura) + NODO.traza(s) + NODO.pieTraza(s) + fichaSensor(s);
+  }
+
+  /* ---------- pasos ---------- */
+
+  function pintarPasos() {
+    var est = estadoSensor ? estadoSensor.estabilidad : null;
+    var estable = !!(est && est.estable);
+    var responde = !!(estadoSensor && estadoSensor.meta && estadoSensor.meta.responde);
+
+    document.getElementById("pasos").innerHTML = PASOS.map(function (p, i) {
+      var hecho = !!hechos[p.id];
+      var res = resultados[p.id];
+      var html = '<li class="paso' + (hecho ? " hecho" : "") + '">' +
+        '<div class="paso-cab"><span class="orden">' + (hecho ? "✓" : (i + 1)) +
+        '</span><h3>' + p.titulo + "</h3>" +
+        (p.opcional ? '<span class="etiq-opcional">opcional</span>' : "") + "</div>" +
+        '<p class="instruccion">' + p.instruccion + "</p>" +
+        (p.aviso ? '<p class="aviso">' + p.aviso + "</p>" : "");
+
+      html += '<div class="controles">';
+      if (p.valor !== null && p.valor !== undefined) {
+        html += '<label class="campo" for="v-' + p.id + '">Valor del patron' +
+          '<input id="v-' + p.id + '" type="number" step="any" value="' + p.valor + '"></label>';
+      }
+      html += '<button type="button" class="principal" data-paso="' + p.id + '"' +
+        ((!estable || !responde || enVuelo) ? " disabled" : "") + ">Calibrar</button>";
+      if (responde && !estable && !enVuelo) {
+        html += '<button type="button" class="fantasma" data-paso="' + p.id +
+          '" data-forzar="1">Calibrar igual</button>';
+      }
+      html += "</div>";
+
+      if (res) {
+        html += '<p class="resultado ' + (res.ok ? "ok" : "mal") + '">' +
+          (res.ok ? "Enviado " + res.comando + " → " + (res.respuesta || "ok")
+                  : (res.detalle || "fallo")) +
+          (res.forzado ? " · forzado con la lectura inestable" : "") + "</p>";
+      }
+      return html + "</li>";
+    }).join("");
+  }
+
+  /* ---------- registro ---------- */
+
+  function pintarRegistro(filas) {
+    /* Un paso cuenta como hecho si hay una calibracion suya posterior al
+       ultimo borrado. Las filas vienen de la mas nueva a la mas vieja. */
+    hechos = {};
+    for (var i = 0; i < filas.length; i++) {
+      if (filas[i].paso === "clear") break;
+      if (filas[i].respuesta && filas[i].respuesta.indexOf("OK") !== -1) {
+        hechos[filas[i].paso] = true;
+      }
+    }
+
+    var t = document.getElementById("registro");
+    if (!filas.length) {
+      t.innerHTML = '<tr><td style="color:var(--tenue)">todavia sin calibraciones</td></tr>';
+      return;
+    }
+    t.innerHTML = "<tr><th>cuando</th><th>paso</th><th>comando</th><th>lectura</th>" +
+      "<th>T</th><th>estado</th></tr>" +
+      filas.map(function (f) {
+        return "<tr><td>" + f.timestamp.replace("T", " ") + "</td><td>" + f.paso +
+          "</td><td>" + f.comando + "</td><td>" + (f.lectura_antes || "--") +
+          "</td><td>" + (f.temperatura || "--") + "</td><td>" +
+          (f.forzado === "1" ? "forzado" : (f.estable === "1" ? "estable" : "-")) +
+          "</td></tr>";
+      }).join("");
+  }
+
+  function cargarRegistro() {
+    return fetch("/api/registro?sensor=" + SENSOR)
+      .then(function (r) { return r.json(); })
+      .then(function (d) { pintarRegistro(d.filas || []); })
+      .catch(function () {});
+  }
+
+  /* ---------- ciclo ---------- */
+
+  function cargar() {
+    return fetch("/api/estado").then(function (r) { return r.json(); }).then(function (d) {
+      var s = d.sensores.filter(function (x) { return x.nombre === SENSOR; })[0];
+      /* En esta pantalla todo usa la tolerancia de calibracion, mas exigente
+         que la de vigilancia del tablero: aca se captura un punto dentro de un
+         buffer o al aire, que son medios mucho mas quietos que el agua real. */
+      estadoSensor = Object.assign({}, s, {
+        estabilidad: s.estabilidad_cal || s.estabilidad
+      });
+      s = estadoSensor;
+      var vivo = !d.bus || d.bus.vivo;
+      document.getElementById("latido").className = "latido" + (vivo ? "" : " muerto");
+      document.getElementById("sub").textContent = vivo
+        ? (d.temperatura !== null ? "compensando a " + NODO.fmt(d.temperatura, 2) + " C" : "en linea")
+        : "el bus no responde";
+      pintarViva(s, d.temperatura);
+      pintarPasos();
+    }).catch(function () {
+      document.getElementById("latido").className = "latido muerto";
+      document.getElementById("sub").innerHTML = '<span class="err">sin conexion</span>';
+    });
+  }
+
+  document.getElementById("pasos").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-paso]");
+    if (!b || enVuelo) return;
+    var id = b.dataset.paso;
+    var campo = document.getElementById("v-" + id);
+
+    enVuelo = true;
+    pintarPasos();
+    NODO.postear("/api/calibrar", {
+      sensor: SENSOR, paso: id,
+      valor: campo ? campo.value : null,
+      forzado: b.dataset.forzar === "1"
+    }).then(function (r) {
+      resultados[id] = r;
+    }).catch(function () {
+      resultados[id] = { ok: false, detalle: "no se pudo hablar con la Raspberry" };
+    }).then(function () {
+      enVuelo = false;
+      return Promise.all([cargar(), cargarRegistro()]);
+    }).then(pintarPasos);
+  });
+
+  var btnBorrar = document.getElementById("borrar");
+  var confirmando = false;
+  btnBorrar.addEventListener("click", function () {
+    /* Confirmacion en dos toques: el visor de artefactos no muestra dialogos
+       del navegador, y de paso evita el borrado por accidente. */
+    if (!confirmando) {
+      confirmando = true;
+      btnBorrar.textContent = "Confirmar borrado";
+      setTimeout(function () {
+        confirmando = false; btnBorrar.textContent = "Borrar calibracion";
+      }, 5000);
+      return;
+    }
+    confirmando = false;
+    btnBorrar.textContent = "Borrar calibracion";
+    btnBorrar.disabled = true;
+    NODO.postear("/api/borrar_calibracion", { sensor: SENSOR })
+      .catch(function () {})
+      .then(function () {
+        resultados = {};
+        btnBorrar.disabled = false;
+        return Promise.all([cargar(), cargarRegistro()]);
+      }).then(pintarPasos);
+  });
+
+  pintarPasos();
+  cargarRegistro().then(cargar);
+  setInterval(cargar, 2000);
+})();
+</script>
+</body>
+</html>

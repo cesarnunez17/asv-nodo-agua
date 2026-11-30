@@ -1,0 +1,42 @@
+# Servidor de descarga de los registros de campania.
+#
+# No toca el bus I2C ni el enlace de radio: solo lee la carpeta de sesiones.
+# Por eso puede quedar siempre encendido y no entra en conflicto ni con la
+# plataforma de calibracion ni con el servicio de medicion.
+#
+# Instalacion:
+#   sudo cp descarga-nodo.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now descarga-nodo
+#
+# Ver que esta haciendo:
+#   systemctl status descarga-nodo
+#   journalctl -u descarga-nodo -f
+
+[Unit]
+Description=Descarga de registros de campania del nodo de calidad de agua
+Documentation=file:/home/prueba/water_quality_node/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=prueba
+Group=prueba
+WorkingDirectory=/home/prueba/water_quality_node/src/campo
+ExecStart=/usr/bin/python3 /home/prueba/water_quality_node/src/campo/descarga.py --puerto 8081
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Solo lectura sobre el resto del sistema: este servicio nunca tiene que
+# escribir nada. Si algun dia alguien le agrega un boton de borrar, falla aca
+# en vez de borrar una campania.
+ProtectSystem=strict
+ReadOnlyPaths=/home/prueba/water_quality_node
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

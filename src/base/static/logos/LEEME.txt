@@ -1,0 +1,46 @@
+Logos institucionales del tablero
+=================================
+
+Copia los archivos en ESTA carpeta, con estos nombres exactos:
+
+    fiuna.png          Facultad de Ingenieria - UNA
+    conacyt.png        CONACYT
+    prociencia.png     PROCIENCIA
+    laboratorio.png    Laboratorio de Ciencias Computacionales y
+                       Sistemas Distribuidos (LCCySD / CITEC)
+
+Formato
+-------
+
+PNG con fondo TRANSPARENTE, de unos 200 px de alto. El tablero los
+escala a 34 px de alto y respeta la proporcion, asi que no hace falta
+recortarlos a una medida exacta. Un logo con fondo blanco va a quedar
+como un parche blanco sobre el tema oscuro: que sea transparente.
+
+SVG tambien sirve, pero hay que cambiarle el nombre en la lista (ver
+abajo) porque el tablero pide el archivo por nombre completo.
+
+Mientras falte un archivo
+-------------------------
+
+No se rompe nada: en su lugar queda una ranura punteada con el nombre
+de la institucion. Apenas copias el archivo y recargas la pagina,
+aparece el logo. No hay que tocar codigo para eso.
+
+Cambiar la lista, el orden o agregar otro
+-----------------------------------------
+
+Estan en templates/mision.html, arriba de todo del <script>, en:
+
+    var LOGOS = [
+      { archivo: "fiuna.png",       nombre: "FIUNA" },
+      { archivo: "conacyt.png",     nombre: "CONACYT" },
+      { archivo: "prociencia.png",  nombre: "PROCIENCIA" },
+      { archivo: "laboratorio.png", nombre: "LCCySD" }
+    ];
+
+"archivo" es el nombre dentro de esta carpeta y "nombre" es lo que se
+muestra en la ranura mientras el archivo no este. El orden de la lista
+es el orden en que salen, de izquierda a derecha.
+
+Flask sirve esta carpeta como /static/logos/ sin configurar nada.

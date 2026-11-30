@@ -1,0 +1,42 @@
+# Servicio de la plataforma de calibracion del nodo de calidad de agua.
+#
+# Instalacion:
+#   sudo cp calibracion-nodo.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now calibracion-nodo
+#
+# Ver que esta haciendo:
+#   systemctl status calibracion-nodo
+#   journalctl -u calibracion-nodo -f
+#
+# Pararlo para usar el bus desde otro programa:
+#   sudo systemctl stop calibracion-nodo
+
+[Unit]
+Description=Plataforma de calibracion del nodo de calidad de agua
+Documentation=file:/home/prueba/water_quality_node/README.md
+After=network-online.target
+Wants=network-online.target
+# Si falla cinco veces seguidas en dos minutos, deja de reintentar. Evita el
+# bucle infinito cuando el bus esta tomado por el monitor de campo.
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=prueba
+Group=prueba
+SupplementaryGroups=i2c
+WorkingDirectory=/home/prueba/water_quality_node/src/calib
+ExecStart=/usr/bin/python3 /home/prueba/water_quality_node/src/calib/app.py --puerto 8080
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Cuando exista el servicio de medicion en campo, descomentar esta linea para
+# que arrancar uno detenga al otro: los dos usan el mismo bus I2C.
+# Conflicts=monitor-nodo.service
+
+[Install]
+WantedBy=multi-user.target
