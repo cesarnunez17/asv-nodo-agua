@@ -40,7 +40,7 @@ asv-nodo-agua/
 En la Pi:
 
 ```
-git clone <url-del-repositorio> ~/water_quality_node
+git clone https://github.com/cesarnunez17/asv-nodo-agua ~/water_quality_node
 cd ~/water_quality_node && ./instalar.sh
 python3 comprobar.py
 ```
