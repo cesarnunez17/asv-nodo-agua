@@ -48,7 +48,7 @@ python3 comprobar.py
 En la notebook:
 
 ```
-git clone <url-del-repositorio>
+git clone https://github.com/cesarnunez17/asv-nodo-agua
 cd asv-nodo-agua
 py -m pip install -r requirements-base.txt
 ```
